@@ -6,111 +6,17 @@
 
   <link rel="icon" href="{{ url_for('static', filename='images/markom.ico') }}" type="image/x-icon">
   <link rel="stylesheet" href="{{ url_for('static', filename='store.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='cart.css') }}">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"
-        integrity="sha512-..." crossorigin="anonymous" referrerpolicy="no-referrer" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css"
+        integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg=="
+        crossorigin="anonymous" referrerpolicy="no-referrer" />
   <link rel="stylesheet" href="{{ url_for('static', filename='notifications.css') }}">
 
 </head>
 
 <body>
-  <header class="site-header">
+  {% include 'components/header.html' %}
 
-  <div class="header-left">
-    <a href="{{ url_for('store') }}">
-      <img src="{{ url_for('static', filename='images/markom_logo.svg') }}" alt="Логотип" class="logo">
-    </a>
-
-    <a href="#" class="catalog-button" id="catalog-toggle">
-      <i class="fas fa-bars" id="catalog-icon"></i>
-      <span class="catalog-text">Каталог</span>
-    </a>
-
-    <div class="search">
-  <form method="GET" action="{{ url_for('search') }}" class="search-form">
-    <input type="text" name="q" placeholder="Поиск..." class="search-input">
-    <button type="submit" class="search-button" aria-label="Поиск">
-      <i class="fa-solid fa-magnifying-glass"></i>
-    </button>
-  </form>
-</div>
-
-
-
-
-  </div>
-
-  <div class="header-right">
-
-    <a href="{{ url_for('cart') }}" class="cart-icon" title="Корзина">
-      <div class="cart-icon-btn">
-        <i class="fas fa-shopping-cart"></i>
-      </div>
-    </a>
-
-     {% if session.get('user_id') %}
-    <form action="{{ url_for('logout') }}" method="post" class="logout-icon">
-      <button type="submit" class="logout-icon-btn" title="Выйти">
-        <i class="fas fa-sign-out-alt"></i>
-      </button>
-    </form>
-  {% else %}
-    <a href="{{ url_for('login') }}" class="login-icon" title="Войти">
-  <div class="login-icon-btn">
-    <i class="fas fa-user"></i>
-  </div>
-  <div class="login-icon-text">
-    <span>Войти</span>
-  </div>
-</a>
-
-  {% endif %}
-
-  </div>
-
-  </header>
-
-<div class="catalog-modal" id="catalog-menu" style="display: none;">
-
-  <div class="catalog-item">
-    <a href="{{ url_for('vegetables') }}">
-      <img src="{{ url_for('static', filename='images/авокадо.jpg') }}" alt="Фрукты и овощи">
-      <h4 class="catalog-title">Овощи, фрукты, ягоды</h4>
-    </a>
-    <ul>
-      <li><a href="{{ url_for('vegetables') }}#fruits">Фрукты и ягоды</a></li>
-      <li><a href="{{ url_for('vegetables') }}#vegetables">Овощи</a></li>
-      <li><a href="{{ url_for('vegetables') }}#greens">Зелень</a></li>
-    </ul>
-  </div>
-
-  <div class="catalog-item">
-    <a href="{{ url_for('meat') }}">
-      <img src="{{ url_for('static', filename='images/филе_куринное.jpg') }}" alt="Мясо">
-      <h4 class="catalog-title">Птица, мясо</h4>
-    </a>
-    <ul>
-      <li><a href="{{ url_for('meat') }}#chicken">Птица</a></li>
-      <li><a href="{{ url_for('meat') }}#beef">Говядина</a></li>
-      <li><a href="{{ url_for('meat') }}#pork">Свинина</a></li>
-    </ul>
-  </div>
-
-  <div class="catalog-item">
-    <a href="{{ url_for('drinks') }}">
-      <img src="{{ url_for('static', filename='images/сок_апельсин.jpg') }}" alt="Соки">
-      <h4 class="catalog-title">Вода, соки</h4>
-    </a>
-  </div>
-
-  <div class="catalog-item">
-    <a href="{{ url_for('nuts') }}">
-      <img src="{{ url_for('static', filename='images/фундук_очищенный.jpg') }}" alt="Орехи">
-      <h4 class="catalog-title">Орехи</h4>
-    </a>
-  </div>
-
-</div>
+  {% include 'components/catalog-modal.html' %}
 
   <main class="cart-items">
   {% if items %}
