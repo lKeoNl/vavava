@@ -10,6 +10,8 @@
         integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg=="
         crossorigin="anonymous" referrerpolicy="no-referrer" />
   <link rel="stylesheet" href="{{ url_for('static', filename='notifications.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='cart.css') }}">
+
 
 </head>
 
@@ -22,13 +24,13 @@
   {% if items %}
     <div class="cart-grid">
       {% for item in items %}
-        <div class="cart-card" data-product-id="{{ item['product_id'] }}">
-          <img src="{{ url_for('static', filename='images/' ~ item['product_name'].replace(' ', '_') ~ '.jpg') }}"
-     alt="{{ item['product_name'] }}">
-          <div class="product-name">{{ item['product_name']|capitalize }}</div>
+        <div class="cart-card" data-product-id="{{ item.product_id }}">
+          <img src="{{ url_for('static', filename='images/' + (item.product_name | lower | replace(' ', '_') + '.jpg')) }}"
+     alt="{{ item.product_name }}">
+          <div class="product-name">{{ item.product_name|capitalize }}</div>
           <div class="quantity-controls">
             <button class="decrease-btn">−</button>
-            <span class="quantity">{{ item['quantity'] }}</span>
+            <span class="quantity">{{ item.quantity }}</span>
             <button class="increase-btn">+</button>
           </div>
         </div>
@@ -38,6 +40,8 @@
     <p>Ваша корзина пуста.</p>
   {% endif %}
 </main>
+
+
 
 
 <script>

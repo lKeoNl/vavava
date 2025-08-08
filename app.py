@@ -814,14 +814,27 @@ def cart():
     conn = get_db()
     cursor = conn.cursor()
 
+    items = []
+
     cursor.execute('''
         SELECT product_id, product_name, quantity
         FROM cart
         WHERE user_id = %s
     ''', (user_id,))
-    items = cursor.fetchall()
+    items.extend(cursor.fetchall())
 
-    return render_template('cart.html', items=items)
+    items_list = [
+        {
+            'product_id': row[0],
+            'product_name': row[1],
+            'quantity': row[2]
+        }
+        for row in items
+    ]
+
+    conn.close()
+
+    return render_template('cart.html', items=items_list)
 
 
 @app.route('/cart/increase/<int:product_id>', methods=['POST'])
