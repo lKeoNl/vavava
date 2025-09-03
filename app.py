@@ -1,13 +1,100 @@
 import os
+import logging
+import requests
+from logging.handlers import RotatingFileHandler
+from datetime import datetime
 from dotenv import load_dotenv
 import re
 import psycopg2
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify
 
+
+def log_to_betterstack(message, level='INFO'):
+    token = os.getenv("BETTERSTACK_TOKEN")
+    if not token:
+        return False
+
+    payload = {
+        "message": message,
+        "level": level,
+        "dt": datetime.utcnow().isoformat() + "Z",
+        "service": "flask-app",
+        "environment": "production"
+    }
+
+    try:
+        response = requests.post(
+            "https://s1504525.eu-nbg-2.betterstackdata.com/",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json"
+            },
+            json=payload,
+            timeout=3
+        )
+
+        if response.status_code == 202:
+            return True
+        else:
+            print(f"Better Stack error: {response.status_code} - {response.text}")
+            return False
+
+    except Exception as e:
+        print(f"Better Stack send failed: {str(e)}")
+        return False
+
+
+class BetterStackHandler(logging.Handler):
+
+    def emit(self, record):
+        try:
+            message = self.format(record)
+            log_to_betterstack(message, record.levelname)
+        except Exception:
+            self.handleError(record)
+
+
+def setup_logging(app_instance):
+    if not os.path.exists('logs'):
+        os.makedirs('logs')
+
+    file_handler = RotatingFileHandler(
+        'logs/app.log',
+        maxBytes=10 * 1024 * 1024,
+        backupCount=5
+    )
+    formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
+    file_handler.setFormatter(formatter)
+
+    token = os.getenv("BETTERSTACK_TOKEN")
+    if token:
+        try:
+            class BetterStackHandler(logging.Handler):
+                def emit(self, record):
+                    message = self.format(record)
+                    log_to_betterstack(message, record.levelname)
+
+            betterstack_handler = BetterStackHandler()
+            betterstack_handler.setFormatter(formatter)
+            betterstack_handler.setLevel(logging.INFO)
+            app_instance.logger.addHandler(betterstack_handler)
+            app_instance.logger.info("Better Stack handler initialized successfully!")
+        except Exception as e:
+            app_instance.logger.error(f"Better Stack init failed: {str(e)}")
+    else:
+        app_instance.logger.warning("BETTERSTACK_TOKEN not set")
+
+    app_instance.logger.addHandler(file_handler)
+    app_instance.logger.setLevel(logging.INFO)
+
+    return app_instance
+
+
 load_dotenv()
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY")
+app = setup_logging(app)
 
 
 def get_db():
@@ -70,145 +157,287 @@ def update_quantity(product_id, delta, user_id):
 
 
 
+
 @app.route('/')
 def index():
     return redirect(url_for('login'))
 
+
 @app.route('/reg', methods=['GET', 'POST'])
 def reg():
-    if request.method == 'POST':
-        data = request.get_json() if request.is_json else request.form
-
-        name = data.get('name', '').strip()
-        email = data.get('email', '').strip()
-        login = data.get('login', '').strip()
-        password = data.get('password', '').strip()
-        confirm_password = data.get('confirm_password', '').strip()
-
-        errors = {}
-
-        if not name:
-            errors['name'] = 'Заполните обязательное поле'
-        elif len(name) > 20 or not re.match(r'^[А-Яа-яЁё\s]+$', name):
-            errors['name'] = 'Некорректное имя'
-
-        if not email:
-            errors['email'] = 'Заполните обязательное поле'
-        elif not re.match(r'^[^@]+@[^@]+\.[^@]+$', email):
-            errors['email'] = 'Некорректный email'
-
-        if not login:
-            errors['login'] = 'Заполните обязательное поле'
-        elif len(login) > 20 or not re.match(r'^[А-Яа-яЁё0-9]+$', login):
-            errors['login'] = 'Некорректный логин'
-
-        if not password:
-            errors['password'] = 'Заполните обязательное поле'
-        elif len(password) < 6 or not re.search(r'[А-ЯA-Z]', password):
-            errors['password'] = 'Пароль должен содержать хотя бы 6 символов и одну заглавную букву'
-
-        if not confirm_password:
-            errors['confirm_password'] = 'Заполните обязательное поле'
-        elif confirm_password != password:
-            errors['confirm_password'] = 'Пароли не совпадают'
-
-        conn = get_db()
-        cursor = conn.cursor()
-        cursor.execute("SELECT 1 FROM users WHERE email = %s", (email,))
-        if cursor.fetchone():
-            errors['email'] = 'Этот email уже используется'
-
-        cursor.execute("SELECT 1 FROM users WHERE login = %s", (login,))
-        if cursor.fetchone():
-            errors['login'] = 'Этот логин уже используется'
-
-        if errors:
-            conn.close()
-            if request.is_json:
-                return jsonify({'success': False,
-                                'errors': errors
-                                }), 400
-            else:
-                session['errors'] = errors
-                return redirect(url_for('reg'))
-
-        hashed_password = generate_password_hash(password)
-        cursor.execute(
-            "INSERT INTO users (name, email, login, password) VALUES (%s, %s, %s, %s)",
-            (name, email, login, hashed_password)
+    try:
+        app.logger.info(
+            f"REG START - Method: {request.method} - "
+            f"IP: {request.remote_addr} - "
+            f"User-Agent: {request.user_agent}"
         )
-        conn.commit()
-        conn.close()
 
-        if request.is_json:
-            return jsonify({
-                'success': True,
-                'message': 'Вы успешно зарегистрировались!',
-                'redirect': url_for('login')
-            })
-        else:
-            session['notification'] = 'Вы успешно зарегистрировались!'
-            return redirect(url_for('login'))
+        if request.method == 'POST':
+            data = request.get_json() if request.is_json else request.form
 
-    errors = session.pop('errors', {})
-    return render_template('reg.html', errors=errors)
+            name = data.get('name', '').strip()
+            email = data.get('email', '').strip()
+            login = data.get('login', '').strip()
+            password = data.get('password', '').strip()
+            confirm_password = data.get('confirm_password', '').strip()
+
+            app.logger.debug(
+                f"REG DATA - Name: {name} - "
+                f"Email: {email} - "
+                f"Login: {login} - "
+                f"HasPassword: {bool(password)}"
+            )
+
+            errors = {}
+
+            if not name:
+                errors['name'] = 'Заполните обязательное поле'
+            elif len(name) > 20 or not re.match(r'^[А-Яа-яЁё\s]+$', name):
+                errors['name'] = 'Некорректное имя'
+
+            if not email:
+                errors['email'] = 'Заполните обязательное поле'
+            elif not re.match(r'^[^@]+@[^@]+\.[^@]+$', email):
+                errors['email'] = 'Некорректный email'
+
+            if not login:
+                errors['login'] = 'Заполните обязательное поле'
+            elif len(login) > 20 or not re.match(r'^[А-Яа-яЁё0-9]+$', login):
+                errors['login'] = 'Некорректный логин'
+
+            if not password:
+                errors['password'] = 'Заполните обязательное поле'
+            elif len(password) < 6 or not re.search(r'[А-ЯA-Z]', password):
+                errors['password'] = 'Пароль должен содержать хотя бы 6 символов и одну заглавную букву'
+
+            if not confirm_password:
+                errors['confirm_password'] = 'Заполните обязательное поле'
+            elif confirm_password != password:
+                errors['confirm_password'] = 'Пароли не совпадают'
+
+            try:
+                conn = get_db()
+                cursor = conn.cursor()
+
+                cursor.execute("SELECT 1 FROM users WHERE email = %s", (email,))
+                if cursor.fetchone():
+                    errors['email'] = 'Этот email уже используется'
+
+                cursor.execute("SELECT 1 FROM users WHERE login = %s", (login,))
+                if cursor.fetchone():
+                    errors['login'] = 'Этот логин уже используется'
+
+            except Exception as db_error:
+                app.logger.error(
+                    f"REG DB ERROR - "
+                    f"Error: {str(db_error)} - "
+                    f"IP: {request.remote_addr}"
+                )
+                errors['general'] = 'Ошибка проверки данных'
+                conn.close()
+                return _return_registration_response(errors, request.is_json)
+
+            if errors:
+                conn.close()
+                app.logger.info(
+                    f"REGISTRATION VALIDATION FAILED - "
+                    f"IP: {request.remote_addr}"
+                )
+                return _return_registration_response(errors, request.is_json)
+
+            try:
+                hashed_password = generate_password_hash(data.get('password', ''))
+                cursor.execute(
+                    "INSERT INTO users (name, email, login, password_hash) VALUES (%s, %s, %s, %s)",
+                    (data.get('name'), email, login, hashed_password)
+                )
+                conn.commit()
+
+                cursor.execute("SELECT id FROM users WHERE email = %s", (email,))
+                user_id = cursor.fetchone()[0]
+
+                conn.close()
+
+                app.logger.info(
+                    f"REG SUCCESS - "
+                    f"UserID: {user_id} - "
+                    f"Name: {name} - "
+                    f"Email: {email} - "
+                    f"Login: {login} - "
+                    f"IP: {request.remote_addr}"
+                )
+
+                return _return_success_response(request.is_json)
+
+            except Exception as insert_error:
+                conn.close()
+                app.logger.error(
+                    f"REG CREATE ERROR - "
+                    f"Error: {str(insert_error)} - "
+                    f"IP: {request.remote_addr}"
+                )
+                errors['general'] = 'Ошибка создания пользователя'
+                return _return_registration_response(errors, request.is_json)
+
+        errors = session.pop('errors', {})
+        return render_template('reg.html', errors=errors)
+
+    except Exception as e:
+        app.logger.error(
+            f"REG CRITICAL ERROR - "
+            f"Error: {str(e)} - "
+            f"IP: {request.remote_addr}"
+        )
+        return render_template('error.html', error="Произошла ошибка"), 500
+
+
+def _return_registration_response(errors, is_json):
+    if is_json:
+        return jsonify({'success': False, 'errors': errors}), 400
+    else:
+        session['errors'] = errors
+        return redirect(url_for('reg'))
+
+
+def _return_success_response(is_json):
+    if is_json:
+        return jsonify({
+            'success': True,
+            'message': 'Вы успешно зарегистрировались!',
+            'redirect': url_for('login')
+        })
+    else:
+        session['notification'] = 'Вы успешно зарегистрировались!'
+        return redirect(url_for('login'))
 
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
-    if request.method == 'POST':
-        if request.is_json:
-            data = request.get_json()
-        else:
-            data = request.form
+    try:
+        app.logger.info(
+            f"LOGIN START - Method: {request.method} - "
+            f"IP: {request.remote_addr} - "
+            f"User-Agent: {request.user_agent}"
+        )
 
-        email = data.get('email', '').strip()
-        password = data.get('password', '').strip()
-
-        errors = {}
-
-        if not email:
-            errors['email'] = 'Заполните обязательное поле'
-        if not password:
-            errors['password'] = 'Заполните обязательное поле'
-
-        if errors:
+        if request.method == 'POST':
             if request.is_json:
-                return jsonify({'success': False, 'errors': errors}), 400
+                data = request.get_json()
             else:
-                return render_template('index.html', errors=errors, values={'email': email})
+                data = request.form
 
-        conn = get_db()
-        cursor = conn.cursor()
-        cursor.execute("SELECT id, password FROM users WHERE email = %s", (email,))
-        user = cursor.fetchone()
-        cursor.close()
-        conn.close()
+            email = data.get('email', '').strip()
+            password = data.get('password', '').strip()
 
-        if user and check_password_hash(user[1], password):
-            session['user_id'] = user[0]
-            if request.is_json:
-                return jsonify({'success': True,
-                                'redirect': url_for('store')})
-            else:
-                return redirect(url_for('store'))
-        else:
-            errors['password'] = 'Неверный email или пароль'
-            if request.is_json:
-                return jsonify({'success': False,
-                                'errors': errors
-                                }), 401
-            else:
-                return render_template('index.html', errors=errors, values={'email': email})
+            app.logger.debug(
+                f"LOGIN DATA - Email: {email} - "
+                f"HasPassword: {bool(password)}"
+            )
 
-    return render_template('index.html', errors={}, values={})
+            errors = {}
 
+            if not email:
+                errors['email'] = 'Заполните обязательное поле'
+                app.logger.warning("Empty email field")
+            if not password:
+                errors['password'] = 'Заполните обязательное поле'
+                app.logger.warning("Empty password field")
+
+            if errors:
+                if request.is_json:
+                    return jsonify({'success': False, 'errors': errors}), 400
+                else:
+                    return render_template('index.html', errors=errors, values={'email': email})
+
+            try:
+                conn = get_db()
+                cursor = conn.cursor()
+                cursor.execute("SELECT id, password_hash FROM users WHERE email = %s", (email,))
+                user = cursor.fetchone()
+                cursor.close()
+                conn.close()
+
+                if user and check_password_hash(user[1], password):
+                    session['user_id'] = user[0]
+                    app.logger.info(
+                        f"LOGIN SUCCESS - "
+                        f"UserID: {user[0]} - "
+                        f"Email: {email} - "
+                        f"IP: {request.remote_addr}"
+                    )
+
+                    if request.is_json:
+                        return jsonify({
+                            'success': True,
+                            'redirect': url_for('store')
+                        })
+                    else:
+                        return redirect(url_for('store'))
+                else:
+                    errors['password'] = 'Неверный email или пароль'
+                    app.logger.warning(
+                        f"LOGIN FAILED - Invalid credentials - "
+                        f"Email: {email} - "
+                        f"IP: {request.remote_addr}"
+                    )
+
+                    if request.is_json:
+                        return jsonify({
+                            'success': False,
+                            'errors': errors
+                        }), 401
+                    else:
+                        return render_template('index.html', errors=errors, values={'email': email})
+
+            except Exception as e:
+                app.logger.error(
+                    f"LOGIN DB ERROR - "
+                    f"Error: {str(e)} - "
+                    f"IP: {request.remote_addr}"
+                )
+                errors['password'] = 'Ошибка соединения с сервером'
+
+                if request.is_json:
+                    return jsonify({
+                        'success': False,
+                        'errors': errors
+                    }), 500
+                else:
+                    return render_template('index.html', errors=errors, values={'email': email})
+
+        return render_template('index.html', errors={}, values={})
+
+    except Exception as e:
+        app.logger.error(
+            f"LOGIN CRITICAL ERROR - "
+            f"Error: {str(e)} - "
+            f"IP: {request.remote_addr}"
+        )
+        return render_template('error.html'), 500
 
 
 @app.route('/logout', methods=['POST'])
 def logout():
-    session.clear()
-    return redirect(url_for('login'))
+    try:
+        user_id = session.get('user_id')
+        app.logger.info(
+            f"LOGOUT - "
+            f"UserID: {user_id} - "
+            f"IP: {request.remote_addr} - "
+            f"User-Agent: {request.user_agent}"
+        )
+
+        session.clear()
+        return redirect(url_for('login'))
+
+    except Exception as e:
+        app.logger.error(
+            f"LOGOUT ERROR - "
+            f"Error: {str(e)} - "
+            f"IP: {request.remote_addr}"
+        )
+        session.clear()
+        return redirect(url_for('login'))
 
 
 @app.route('/store', methods=['GET'])
@@ -259,54 +488,103 @@ def store():
 
 @app.route('/feedback', methods=['POST'])
 def feedback():
-    data = request.get_json()
+    try:
+        app.logger.info(
+            f"FEEDBACK START - "
+            f"IP: {request.remote_addr} - "
+            f"User-Agent: {request.user_agent}"
+        )
 
-    name = data.get('name', '').strip()
-    email = data.get('email', '').strip()
-    phone = data.get('phone', '').strip()
-    comment = data.get('comment', '').strip()
-    agreement = data.get('agreement', False)
+        data = request.get_json()
 
-    errors = {}
+        name = data.get('name', '').strip()
+        email = data.get('email', '').strip()
+        phone = data.get('phone', '').strip()
+        comment = data.get('comment', '').strip()
+        agreement = data.get('agreement', False)
 
-    if not name:
-        errors['name'] = 'Укажите имя'
-    elif len(name) > 20 or not re.match(r'^[a-zA-Z\s]+$', name):
-        errors['name'] = 'Допустимы только латинские буквы'
+        app.logger.debug(
+            f"FEEDBACK DATA - "
+            f"Name: {name} - "
+            f"Email: {email} - "
+            f"Phone: {phone} - "
+            f"CommentLength: {len(comment)} - "
+            f"Agreement: {agreement}"
+        )
 
-    if not email:
-        errors['email'] = 'Укажите адрес электронной почты'
-    elif not re.match(r'^[^@]+@[^@]+\.[^@]+$', email):
-        errors['email'] = 'Некорректный формат почты'
+        errors = {}
 
-    if phone:
-        if not re.match(r'^\d+$', phone):
-            errors['phone'] = 'Допустимы только цифры'
-        elif len(phone) > 11:
-            errors['phone'] = 'Телефон не должен превышать 11 цифр'
+        if not name:
+            errors['name'] = 'Укажите имя'
+        elif len(name) > 20 or not re.match(r'^[a-zA-Z\s]+$', name):
+            errors['name'] = 'Допустимы только латинские буквы'
 
-    if comment and len(comment) > 120:
-        errors['comment'] = 'Комментарий не должен превышать 120 символов'
+        if not email:
+            errors['email'] = 'Укажите адрес электронной почты'
+        elif not re.match(r'^[^@]+@[^@]+\.[^@]+$', email):
+            errors['email'] = 'Некорректный формат почты'
 
-    if not agreement:
-        errors['agreement'] = 'Подтвердите согласие'
+        if phone:
+            if not re.match(r'^\d+$', phone):
+                errors['phone'] = 'Допустимы только цифры'
+            elif len(phone) > 11:
+                errors['phone'] = 'Телефон не должен превышать 11 цифр'
 
-    if errors:
-        return jsonify({'success': False,
-                        'errors': errors
-                        }), 400
+        if comment and len(comment) > 120:
+            errors['comment'] = 'Комментарий не должен превышать 120 символов'
 
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute(
-        "INSERT INTO feedback (name, email, phone, comment) VALUES (%s, %s, %s, %s)",
-        (name, email, phone, comment)
-    )
-    conn.commit()
-    conn.close()
+        if not agreement:
+            errors['agreement'] = 'Подтвердите согласие'
 
-    return jsonify({'success': True,
-                   'message': 'Спасибо за отзыв!'})
+        if errors:
+            app.logger.info(
+                f"FEEDBACK VALIDATION FAILED - "
+                f"IP: {request.remote_addr}"
+            )
+            return jsonify({'success': False, 'errors': errors}), 400
+
+        try:
+            conn = get_db()
+            cursor = conn.cursor()
+            cursor.execute(
+                "INSERT INTO feedback (name, email, phone, comment) VALUES (%s, %s, %s, %s)",
+                (name, email, phone, comment)
+            )
+            conn.commit()
+            conn.close()
+
+            app.logger.info(
+                f"FEEDBACK SUCCESS - "
+                f"Email: {email} - "
+                f"IP: {request.remote_addr}"
+            )
+
+            return jsonify({
+                'success': True,
+                'message': 'Спасибо за отзыв!'
+            })
+
+        except Exception as db_error:
+            app.logger.error(
+                f"FEEDBACK DB ERROR - "
+                f"Error: {str(db_error)} - "
+                f"IP: {request.remote_addr}"
+            )
+            return jsonify({
+                'success': False,
+                'message': 'Ошибка при сохранении отзыва'
+            }), 500
+
+    except Exception as e:
+        app.logger.error(
+            f"FEEDBACK CRITICAL ERROR - "
+            f"Error: {str(e)} - "
+            f"IP: {request.remote_addr}"
+        )
+        return jsonify({
+            'success': False,
+            'message': 'Произошла непредвиденная ошибка'
+        }), 500
 
 
 
@@ -778,31 +1056,80 @@ def nuts():
 
 @app.route('/add_to_cart', methods=['POST'])
 def add_to_cart():
-    if 'user_id' not in session:
-        return jsonify({'error': 'Unauthorized'}), 401
+    try:
+        app.logger.info(
+            f"CART ADD START - "
+            f"IP: {request.remote_addr} - "
+            f"User-Agent: {request.user_agent}"
+        )
 
-    data = request.get_json()
-    user_id = session['user_id']
-    product_id = data.get('product_id')
-    quantity = data.get('quantity')
+        if 'user_id' not in session:
+            app.logger.warning(
+                f"CART ADD UNAUTHORIZED - "
+                f"IP: {request.remote_addr}"
+            )
+            return jsonify({'error': 'Unauthorized'}), 401
 
-    conn = get_db()
-    c = conn.cursor()
+        data = request.get_json()
+        user_id = session['user_id']
+        product_id = data.get('product_id')
+        quantity = data.get('quantity', 1)
 
-    product_name = data.get('product_name')
+        app.logger.debug(
+            f"CART ADD DATA - "
+            f"UserID: {user_id} - "
+            f"ProductID: {product_id} - "
+            f"Quantity: {quantity} - "
+            f"IP: {request.remote_addr}"
+        )
 
-    c.execute('SELECT id, quantity FROM cart WHERE user_id=%s AND product_id=%s', (user_id, product_id))
-    row = c.fetchone()
+        conn = get_db()
+        c = conn.cursor()
 
-    if row:
-        c.execute('UPDATE cart SET quantity = quantity + %s WHERE id = %s', (quantity, row[0]))
-    else:
-        c.execute('INSERT INTO cart (user_id, product_id, product_name, quantity) VALUES (%s, %s, %s, %s)',
-                  (user_id, product_id, product_name, quantity))
+        product_name = data.get('product_name', '').lower()
 
-    conn.commit()
-    conn.close()
-    return jsonify({'success': True})
+        c.execute('SELECT id, quantity FROM cart WHERE user_id=%s AND product_id=%s', (user_id, product_id))
+        row = c.fetchone()
+
+        if row:
+            c.execute('UPDATE cart SET quantity = quantity + %s WHERE id = %s', (quantity, row[0]))
+            action = "UPDATE"
+            old_quantity = row[1]
+            new_quantity = old_quantity + quantity
+        else:
+            c.execute('INSERT INTO cart (user_id, product_id, product_name, quantity) VALUES (%s, %s, %s, %s)',
+                      (user_id, product_id, product_name, quantity))
+            action = "INSERT"
+            old_quantity = 0
+            new_quantity = quantity
+
+        conn.commit()
+        conn.close()
+
+        app.logger.info(
+            f"CART ADD SUCCESS - "
+            f"UserID: {user_id} - "
+            f"ProductID: {product_id} - "
+            f"Action: {action} - "
+            f"Quantity: {old_quantity} → {new_quantity} - "
+            f"IP: {request.remote_addr}"
+        )
+
+        return jsonify({'success': True})
+
+    except Exception as e:
+        app.logger.error(
+            f"CART ADD ERROR - "
+            f"Error: {str(e)} - "
+            f"UserID: {session.get('user_id', 'unknown')} - "
+            f"ProductID: {data.get('product_id', 'unknown') if 'data' in locals() else 'unknown'} - "
+            f"IP: {request.remote_addr}"
+        )
+
+        if 'conn' in locals():
+            conn.close()
+
+        return jsonify({'error': 'Internal server error'}), 500
 
 
 @app.route('/cart')

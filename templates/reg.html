@@ -91,9 +91,9 @@
 
     } catch (error) {
         console.error('Ошибка:', error);
-        const notification = document.getElementById('notification');
+        const notification = document.getElementById('confirm_password-error');
         notification.textContent = 'Ошибка соединения с сервером';
-        notification.style.color = 'red';
+        notification.classList.add('show');
     }
 });
     </script>
