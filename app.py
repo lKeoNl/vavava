@@ -10,6 +10,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify
 
 
+
 def log_to_betterstack(message, level='INFO'):
     token = os.getenv("BETTERSTACK_TOKEN")
     if not token:
@@ -94,10 +95,12 @@ def setup_logging(app_instance):
     return app_instance
 
 
+
 load_dotenv()
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY")
 app = setup_logging(app)
+
 
 
 def get_db():
@@ -115,6 +118,7 @@ def get_db():
     except Exception as e:
         print("Ошибка подключения к БД:", e)
         return None
+
 
 
 def update_quantity(product_id, delta, user_id):
@@ -166,13 +170,14 @@ def index():
     return redirect(url_for('login'))
 
 
+
 @app.route('/reg', methods=['GET', 'POST'])
 def reg():
     try:
         if request.method == 'POST':
             app.logger.info(
-                f"REG START - "
                 f"IP: {request.remote_addr} - "
+                f"REG ATTEMPT - "
                 f"User-Agent: {request.user_agent}"
             )
 
@@ -185,6 +190,7 @@ def reg():
             confirm_password = data.get('confirm_password', '').strip()
 
             app.logger.debug(
+                f"IP: {request.remote_addr} - "
                 f"REG DATA - Name: {name} - "
                 f"Email: {email} - "
                 f"Login: {login} - "
@@ -232,9 +238,9 @@ def reg():
 
             except Exception as db_error:
                 app.logger.error(
+                    f"IP: {request.remote_addr} - "
                     f"REG DB ERROR - "
-                    f"Error: {str(db_error)} - "
-                    f"IP: {request.remote_addr}"
+                    f"Error: {str(db_error)}"
                 )
                 errors['general'] = 'Ошибка проверки данных'
                 conn.close()
@@ -243,8 +249,8 @@ def reg():
             if errors:
                 conn.close()
                 app.logger.info(
-                    f"REGISTRATION VALIDATION FAILED - "
-                    f"IP: {request.remote_addr}"
+                    f"IP: {request.remote_addr} - "
+                    f"REGISTRATION VALIDATION FAILED"
                 )
                 return _return_registration_response(errors, request.is_json)
 
@@ -262,12 +268,12 @@ def reg():
                 conn.close()
 
                 app.logger.info(
+                    f"IP: {request.remote_addr} - "
                     f"REG SUCCESS - "
                     f"UserID: {user_id} - "
                     f"Name: {name} - "
                     f"Email: {email} - "
-                    f"Login: {login} - "
-                    f"IP: {request.remote_addr}"
+                    f"Login: {login}"
                 )
 
                 return _return_success_response(request.is_json)
@@ -275,9 +281,9 @@ def reg():
             except Exception as insert_error:
                 conn.close()
                 app.logger.error(
+                    f"IP: {request.remote_addr} - "
                     f"REG CREATE ERROR - "
-                    f"Error: {str(insert_error)} - "
-                    f"IP: {request.remote_addr}"
+                    f"Error: {str(insert_error)}"
                 )
                 errors['general'] = 'Ошибка создания пользователя'
                 return _return_registration_response(errors, request.is_json)
@@ -287,9 +293,9 @@ def reg():
 
     except Exception as e:
         app.logger.error(
+            f"IP: {request.remote_addr} - "
             f"REG CRITICAL ERROR - "
-            f"Error: {str(e)} - "
-            f"IP: {request.remote_addr}"
+            f"Error: {str(e)}"
         )
         return render_template('error.html', error="Произошла ошибка"), 500
 
@@ -314,13 +320,14 @@ def _return_success_response(is_json):
         return redirect(url_for('login'))
 
 
+
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     try:
         if request.method == 'POST':
             app.logger.info(
-                f"LOGIN START - "
                 f"IP: {request.remote_addr} - "
+                f"LOGIN ATTEMPT - "
                 f"User-Agent: {request.user_agent}"
             )
 
@@ -333,6 +340,7 @@ def login():
             password = data.get('password', '').strip()
 
             app.logger.debug(
+                f"IP: {request.remote_addr} - "
                 f"LOGIN DATA - Email: {email} - "
                 f"HasPassword: {bool(password)}"
             )
@@ -346,8 +354,8 @@ def login():
 
             if errors:
                 app.logger.info(
-                    f"LOGIN FAILED - Empty fields - "
-                    f"IP: {request.remote_addr}"
+                    f"IP: {request.remote_addr} - "
+                    f"LOGIN FAILED - Empty fields"
                 )
                 if request.is_json:
                     return jsonify({'success': False, 'errors': errors}), 400
@@ -365,10 +373,10 @@ def login():
                 if user and check_password_hash(user[1], password):
                     session['user_id'] = user[0]
                     app.logger.info(
+                        f"IP: {request.remote_addr} - "
                         f"LOGIN SUCCESS - "
                         f"UserID: {user[0]} - "
-                        f"Email: {email} - "
-                        f"IP: {request.remote_addr}"
+                        f"Email: {email}"
                     )
 
                     if request.is_json:
@@ -381,9 +389,9 @@ def login():
                 else:
                     errors['password'] = 'Неверный email или пароль'
                     app.logger.warning(
+                        f"IP: {request.remote_addr} - "
                         f"LOGIN FAILED - Invalid credentials - "
-                        f"Email: {email} - "
-                        f"IP: {request.remote_addr}"
+                        f"Email: {email}"
                     )
 
                     if request.is_json:
@@ -396,9 +404,9 @@ def login():
 
             except Exception as e:
                 app.logger.error(
+                    f"IP: {request.remote_addr} - "
                     f"LOGIN DB ERROR - "
-                    f"Error: {str(e)} - "
-                    f"IP: {request.remote_addr}"
+                    f"Error: {str(e)}"
                 )
                 errors['password'] = 'Ошибка соединения с сервером'
 
@@ -414,11 +422,12 @@ def login():
 
     except Exception as e:
         app.logger.error(
+            f"IP: {request.remote_addr} - "
             f"LOGIN CRITICAL ERROR - "
-            f"Error: {str(e)} - "
-            f"IP: {request.remote_addr}"
+            f"Error: {str(e)}"
         )
         return render_template('error.html'), 500
+
 
 
 @app.route('/logout', methods=['POST'])
@@ -426,9 +435,9 @@ def logout():
     try:
         user_id = session.get('user_id')
         app.logger.info(
+            f"IP: {request.remote_addr} - "
             f"LOGOUT - "
             f"UserID: {user_id} - "
-            f"IP: {request.remote_addr} - "
             f"User-Agent: {request.user_agent}"
         )
 
@@ -437,12 +446,13 @@ def logout():
 
     except Exception as e:
         app.logger.error(
+            f"IP: {request.remote_addr} - "
             f"LOGOUT ERROR - "
-            f"Error: {str(e)} - "
-            f"IP: {request.remote_addr}"
+            f"Error: {str(e)}"
         )
         session.clear()
         return redirect(url_for('login'))
+
 
 
 @app.route('/store', methods=['GET'])
@@ -491,12 +501,13 @@ def store():
                            new_nuts=new_nuts_list)
 
 
+
 @app.route('/feedback', methods=['POST'])
 def feedback():
     try:
         app.logger.info(
-            f"FEEDBACK START - "
             f"IP: {request.remote_addr} - "
+            f"FEEDBACK ATTEMPT - "
             f"User-Agent: {request.user_agent}"
         )
 
@@ -509,6 +520,7 @@ def feedback():
         agreement = data.get('agreement', False)
 
         app.logger.debug(
+            f"IP: {request.remote_addr} - "
             f"FEEDBACK DATA - "
             f"Name: {name} - "
             f"Email: {email} - "
@@ -543,8 +555,8 @@ def feedback():
 
         if errors:
             app.logger.info(
-                f"FEEDBACK VALIDATION FAILED - "
-                f"IP: {request.remote_addr}"
+                f"IP: {request.remote_addr} - "
+                f"FEEDBACK VALIDATION FAILED"
             )
             return jsonify({'success': False, 'errors': errors}), 400
 
@@ -559,9 +571,9 @@ def feedback():
             conn.close()
 
             app.logger.info(
+                f"IP: {request.remote_addr} - "
                 f"FEEDBACK SUCCESS - "
-                f"Email: {email} - "
-                f"IP: {request.remote_addr}"
+                f"Email: {email}"
             )
 
             return jsonify({
@@ -571,9 +583,9 @@ def feedback():
 
         except Exception as db_error:
             app.logger.error(
+                f"IP: {request.remote_addr} - "
                 f"FEEDBACK DB ERROR - "
-                f"Error: {str(db_error)} - "
-                f"IP: {request.remote_addr}"
+                f"Error: {str(db_error)}"
             )
             return jsonify({
                 'success': False,
@@ -582,9 +594,9 @@ def feedback():
 
     except Exception as e:
         app.logger.error(
+            f"IP: {request.remote_addr} - "
             f"FEEDBACK CRITICAL ERROR - "
-            f"Error: {str(e)} - "
-            f"IP: {request.remote_addr}"
+            f"Error: {str(e)}"
         )
         return jsonify({
             'success': False,
@@ -729,6 +741,7 @@ def vegetables():
                            success=success)
 
 
+
 @app.route('/meat', methods=['GET', 'POST'])
 def meat():
     scroll_to_form = False
@@ -867,6 +880,7 @@ def meat():
                            success=success)
 
 
+
 @app.route('/drinks', methods=['GET', 'POST'])
 def drinks():
     scroll_to_form = False
@@ -961,6 +975,7 @@ def drinks():
                            scroll_to_form=scroll_to_form,
                            message=message,
                            success=success)
+
 
 
 @app.route('/nuts', methods=['GET', 'POST'])
@@ -1059,19 +1074,20 @@ def nuts():
                            success=success)
 
 
+
 @app.route('/add_to_cart', methods=['POST'])
 def add_to_cart():
     try:
         app.logger.info(
-            f"CART ADD START - "
             f"IP: {request.remote_addr} - "
+            f"CART ADD ATTEMPT - "
             f"User-Agent: {request.user_agent}"
         )
 
         if 'user_id' not in session:
             app.logger.warning(
-                f"CART ADD UNAUTHORIZED - "
-                f"IP: {request.remote_addr}"
+            f"IP: {request.remote_addr} - "
+                f"CART ADD UNAUTHORIZED"
             )
             return jsonify({'error': 'Unauthorized'}), 401
 
@@ -1081,11 +1097,11 @@ def add_to_cart():
         quantity = data.get('quantity', 1)
 
         app.logger.debug(
+            f"IP: {request.remote_addr} - "
             f"CART ADD DATA - "
             f"UserID: {user_id} - "
             f"ProductID: {product_id} - "
-            f"Quantity: {quantity} - "
-            f"IP: {request.remote_addr}"
+            f"Quantity: {quantity}"
         )
 
         conn = get_db()
@@ -1112,29 +1128,30 @@ def add_to_cart():
         conn.close()
 
         app.logger.info(
+            f"IP: {request.remote_addr} - "
             f"CART ADD SUCCESS - "
             f"UserID: {user_id} - "
             f"ProductID: {product_id} - "
             f"Action: {action} - "
-            f"Quantity: {old_quantity} → {new_quantity} - "
-            f"IP: {request.remote_addr}"
+            f"Quantity: {old_quantity} → {new_quantity}"
         )
 
         return jsonify({'success': True})
 
     except Exception as e:
         app.logger.error(
+            f"IP: {request.remote_addr} - "
             f"CART ADD ERROR - "
             f"Error: {str(e)} - "
             f"UserID: {session.get('user_id', 'unknown')} - "
-            f"ProductID: {data.get('product_id', 'unknown') if 'data' in locals() else 'unknown'} - "
-            f"IP: {request.remote_addr}"
+            f"ProductID: {data.get('product_id', 'unknown') if 'data' in locals() else 'unknown'}"
         )
 
         if 'conn' in locals():
             conn.close()
 
         return jsonify({'error': 'Internal server error'}), 500
+
 
 
 @app.route('/cart')
@@ -1169,6 +1186,7 @@ def cart():
     return render_template('cart.html', items=items_list)
 
 
+
 @app.route('/cart/increase/<int:product_id>', methods=['POST'])
 def increase_quantity(product_id):
     user_id = session.get('user_id')
@@ -1177,6 +1195,7 @@ def increase_quantity(product_id):
 
     new_quantity = update_quantity(product_id, +1, user_id)
     return jsonify({'new_quantity': new_quantity})
+
 
 @app.route('/cart/decrease/<int:product_id>', methods=['POST'])
 def decrease_quantity(product_id):
