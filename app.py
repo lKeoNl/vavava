@@ -1303,7 +1303,18 @@ def search():
     )
 
 
+@app.route('/health')
+def health():
+    try:
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute('SELECT 1')
+        cursor.close()
+        conn.close()
 
+        return 'OK', 200
+    except Exception as e:
+        return 'Database error', 500
 
 
 
