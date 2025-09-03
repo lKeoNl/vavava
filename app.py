@@ -60,7 +60,7 @@ def setup_logging(app_instance):
         os.makedirs('logs')
 
     file_formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
-    betterstack_formatter = logging.Formatter('%(levelname)s - %(message)s')
+    betterstack_formatter = logging.Formatter('%(message)s')
 
     file_handler = RotatingFileHandler(
         'logs/app.log',
