@@ -1305,16 +1305,18 @@ def search():
 
 @app.route('/health')
 def health():
-    try:
-        conn = get_db()
-        cursor = conn.cursor()
-        cursor.execute('SELECT 1')
-        cursor.close()
-        conn.close()
+    return 'OK', 200
 
-        return 'OK', 200
+@app.route('/health/db')
+def health_full():
+    try:
+        with get_db() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute('SELECT 1')
+        return 'DB OK', 200
     except Exception as e:
-        return 'Database error', 500
+        app.logger.error(f"Health check DB error: {str(e)}")
+        return 'DB error', 500
 
 
 
