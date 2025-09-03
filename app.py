@@ -166,13 +166,13 @@ def index():
 @app.route('/reg', methods=['GET', 'POST'])
 def reg():
     try:
-        app.logger.info(
-            f"REG START - Method: {request.method} - "
-            f"IP: {request.remote_addr} - "
-            f"User-Agent: {request.user_agent}"
-        )
-
         if request.method == 'POST':
+            app.logger.info(
+                f"REG START - "
+                f"IP: {request.remote_addr} - "
+                f"User-Agent: {request.user_agent}"
+            )
+
             data = request.get_json() if request.is_json else request.form
 
             name = data.get('name', '').strip()
@@ -314,13 +314,13 @@ def _return_success_response(is_json):
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     try:
-        app.logger.info(
-            f"LOGIN START - Method: {request.method} - "
-            f"IP: {request.remote_addr} - "
-            f"User-Agent: {request.user_agent}"
-        )
-
         if request.method == 'POST':
+            app.logger.info(
+                f"LOGIN START - "
+                f"IP: {request.remote_addr} - "
+                f"User-Agent: {request.user_agent}"
+            )
+
             if request.is_json:
                 data = request.get_json()
             else:
@@ -338,10 +338,8 @@ def login():
 
             if not email:
                 errors['email'] = 'Заполните обязательное поле'
-                app.logger.warning("Empty email field")
             if not password:
                 errors['password'] = 'Заполните обязательное поле'
-                app.logger.warning("Empty password field")
 
             if errors:
                 if request.is_json:
