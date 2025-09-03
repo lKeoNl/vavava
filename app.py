@@ -59,13 +59,16 @@ def setup_logging(app_instance):
     if not os.path.exists('logs'):
         os.makedirs('logs')
 
+    file_formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
+    betterstack_formatter = logging.Formatter('%(levelname)s - %(message)s')
+
     file_handler = RotatingFileHandler(
         'logs/app.log',
         maxBytes=10 * 1024 * 1024,
         backupCount=5
     )
-    formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
-    file_handler.setFormatter(formatter)
+
+    file_handler.setFormatter(file_formatter)
 
     token = os.getenv("BETTERSTACK_TOKEN")
     if token:
@@ -76,7 +79,7 @@ def setup_logging(app_instance):
                     log_to_betterstack(message, record.levelname)
 
             betterstack_handler = BetterStackHandler()
-            betterstack_handler.setFormatter(formatter)
+            betterstack_handler.setFormatter(betterstack_formatter)
             betterstack_handler.setLevel(logging.INFO)
             app_instance.logger.addHandler(betterstack_handler)
             app_instance.logger.info("Better Stack handler initialized successfully!")
@@ -342,6 +345,10 @@ def login():
                 errors['password'] = 'Заполните обязательное поле'
 
             if errors:
+                app.logger.info(
+                    f"LOGIN FAILED - Empty fields - "
+                    f"IP: {request.remote_addr}"
+                )
                 if request.is_json:
                     return jsonify({'success': False, 'errors': errors}), 400
                 else:
