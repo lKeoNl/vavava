@@ -389,11 +389,13 @@ def login():
                         return redirect(url_for('store'))
                 else:
                     errors['password'] = 'Неверный email или пароль'
+
+                    user_id = user[0] if user else 'None'
                     app.logger.warning(
                         f"IP: {request.remote_addr} - "
                         f"LOGIN FAILED - Invalid credentials - "
                         f"Email: {email}"
-                        f"UserID: {user[0]}"
+                        f"UserID: {user_id}"
                     )
 
                     if request.is_json:
