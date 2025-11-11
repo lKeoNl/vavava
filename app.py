@@ -377,6 +377,7 @@ def login():
                         f"LOGIN SUCCESS - "
                         f"UserID: {user[0]} - "
                         f"Email: {email}"
+                        
                     )
 
                     if request.is_json:
@@ -392,6 +393,7 @@ def login():
                         f"IP: {request.remote_addr} - "
                         f"LOGIN FAILED - Invalid credentials - "
                         f"Email: {email}"
+                        f"UserID: {user[0]}"
                     )
 
                     if request.is_json:
@@ -400,6 +402,7 @@ def login():
                             'errors': errors
                         }), 401
                     else:
+                        
                         return render_template('index.html', errors=errors, values={'email': email})
 
             except Exception as e:
